@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, status
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pymongo.errors import PyMongoError
 from .config import settings
 from .database import close_mongo_connection, connect_to_mongo, ping_db
@@ -84,17 +86,6 @@ app.include_router(notifications.router)
 app.include_router(activity.router)
 
 
-@app.get("/", tags=["Health"])
-async def root():
-    return {
-        "service": "BriefReady API",
-        "version": settings.app_version,
-        "status": "ok",
-        "docs": "/docs",
-        "health": "/api/health",
-    }
-
-
 @app.get("/api/health", tags=["Health"])
 async def health_check():
     ai_configured = llm_service.is_live_enabled()
@@ -107,3 +98,37 @@ async def health_check():
         "ai_mode": "live_llm" if ai_configured else "rule_based",
         "ai_provider": llm_service.active_provider(),
     }
+
+
+FRONTEND_DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+FRONTEND_INDEX = FRONTEND_DIST_DIR / "index.html"
+
+if FRONTEND_INDEX.is_file():
+    assets_dir = FRONTEND_DIST_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+    @app.get("/", include_in_schema=False)
+    async def serve_spa_root():
+        return FileResponse(FRONTEND_INDEX)
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa_routes(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+        resolved_dist = FRONTEND_DIST_DIR.resolve()
+        candidate = (resolved_dist / full_path).resolve()
+        if candidate.is_relative_to(resolved_dist) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_INDEX)
+else:
+
+    @app.get("/", tags=["Health"])
+    async def root():
+        return {
+            "service": "BriefReady API",
+            "version": settings.app_version,
+            "status": "ok",
+            "docs": "/docs",
+            "health": "/api/health",
+        }
