@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 1440
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
+    cors_origin_regex: str = ""
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
@@ -51,7 +52,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
 
 settings = Settings()

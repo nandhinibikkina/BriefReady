@@ -39,10 +39,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_LOCAL_CORS_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
+_extra_cors_regex = settings.cors_origin_regex.strip()
+_combined_cors_regex = (
+    f"(?:{_LOCAL_CORS_ORIGIN_REGEX})|(?:{_extra_cors_regex})"
+    if _extra_cors_regex
+    else _LOCAL_CORS_ORIGIN_REGEX
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
+    allow_origin_regex=_combined_cors_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
